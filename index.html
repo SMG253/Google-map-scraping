@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Google Maps Scraper — Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f4f6fb;
+      --card:#ffffff;
+      --accent:#2563eb;
+      --accent-2:#0ea5a4;
+      --muted:#6b7280;
+      --shadow: 0 6px 18px rgba(22, 33, 70, 0.08);
+      --radius:12px;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      margin:0;
+      background:linear-gradient(180deg, #f7f9ff 0%, var(--bg) 100%);
+      color:#0f172a;
+      padding:28px;
+    }
+    .wrap{
+      max-width:1200px;
+      margin:0 auto;
+    }
+    header{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:16px;
+      margin-bottom:18px;
+    }
+    h1{ margin:0; font-size:20px; letter-spacing:-0.2px;}
+    .sub{ color:var(--muted); font-size:13px }
+
+    .card{
+      background:var(--card);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      padding:18px;
+      margin-bottom:18px;
+    }
+
+    /* Search bar row */
+    .controls{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    input[type="text"].big{
+      flex:1;
+      min-width:200px;
+      padding:12px 14px;
+      border:1px solid #e6e9f2;
+      border-radius:10px;
+      font-size:15px;
+      outline:none;
+    }
+    .btn{
+      padding:10px 14px;
+      border-radius:10px;
+      border:none;
+      cursor:pointer;
+      font-weight:600;
+      font-size:14px;
+    }
+    .btn.primary{ background:var(--accent); color:white; box-shadow:0 6px 18px rgba(37,99,235,0.14); }
+    .btn.ghost{ background:transparent; border:1px solid #e6e9f2; color:var(--muted); }
+    select, input[type="text"].small{
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid #e6e9f2;
+      font-size:14px;
+    }
+
+    /* Summary row */
+    .summary{
+      display:flex;
+      gap:12px;
+      justify-content:space-between;
+      align-items:center;
+      margin-top:12px;
+      color:var(--muted);
+      font-size:14px;
+    }
+
+    /* Table */
+    .table-wrap{
+      overflow:auto;
+      margin-top:14px;
+    }
+    table{
+      width:100%;
+      border-collapse:collapse;
+      min-width:920px;
+    }
+    thead th{
+      position:sticky;
+      top:0;
+      background:linear-gradient(90deg,var(--accent),#3b82f6);
+      color:white;
+      text-align:left;
+      padding:12px 14px;
+      font-weight:600;
+      font-size:13px;
+    }
+    tbody td{
+      padding:12px 14px;
+      border-bottom:1px solid #f1f5f9;
+      font-size:14px;
+      color:#0b1220;
+    }
+    tbody tr:nth-child(even){ background:#fbfdff; }
+    tbody tr:hover { background: #f4f8ff; }
+
+    .muted{ color:var(--muted); font-size:13px }
+
+    /* Pagination & actions */
+    .actions{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      margin-top:12px;
+      justify-content:space-between;
+    }
+    .pager{ display:flex; gap:6px; align-items:center; }
+    .pager button{ padding:8px 10px; border-radius:8px; border:1px solid #e6e9f2; background:white; cursor:pointer }
+    .pager .active{ font-weight:700; background:linear-gradient(90deg,var(--accent),#3b82f6); color:white; border:none }
+
+    /* Loader */
+    .spinner {
+      width:20px; height:20px;
+      border-radius:50%;
+      border:3px solid rgba(0,0,0,0.08);
+      border-top-color:var(--accent);
+      animation:spin 1s linear infinite;
+      display:inline-block;
+      vertical-align:middle;
+    }
+    @keyframes spin { to { transform:rotate(360deg) } }
+
+    a.link { color:var(--accent-2); text-decoration:none; font-weight:600; }
+    .small-muted{ font-size:12px; color:#94a3b8; }
+    .empty{ padding:28px; text-align:center; color:var(--muted) }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Google Maps Scraper</h1>
+        <div class="sub">Search → scrape → filter → export (cleaned queries via Ollama)</div>
+      </div>
+      <div class="sub small-muted">Tip: enter multiple queries separated by commas (e.g. "restaurants, gyms")</div>
+    </header>
+
+    <div class="card">
+      <div class="controls">
+        <input id="searchInput" class="big" type="text" placeholder="Enter queries (comma separated). Press Enter to search" />
+        <button class="btn primary" onclick="performSearch()">Search</button>
+
+        <select id="sourceFilter" onchange="applyFilters()">
+          <option value="all">All Sources</option>
+        </select>
+
+        <select id="ratingFilter" onchange="applyFilters()">
+          <option value="all">All ratings</option>
+          <option value="3.5">3.5+</option>
+          <option value="4.0">4.0+</option>
+          <option value="4.5">4.5+</option>
+        </select>
+
+        <input id="nameFilter" class="small" type="text" placeholder="Filter by place name..." oninput="applyFilters()" />
+      </div>
+
+      <div class="summary">
+        <div id="summaryText">No search yet</div>
+        <div id="statusRight" class="muted"></div>
+      </div>
+
+      <div id="resultsArea" class="table-wrap" style="margin-top:8px;">
+        <!-- table will be injected here -->
+      </div>
+
+      <div class="actions">
+        <div class="pager" id="pager"></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div id="loading" style="display:none;"><span class="spinner"></span> Loading</div>
+          <button class="btn ghost" onclick="clearResults()">Clear</button>
+          <button class="btn primary" onclick="exportExcel()">Download Excel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // Frontend state
+  let currentResults = [];   // all scraped (already filtered by backend rating ≥ 3.5)
+  let filteredResults = [];  // after frontend filters
+  let currentPage = 1;
+  const perPage = 10;
+  let sortState = { field: null, dir: 1 }; // 1 asc, -1 desc
+
+  // DOM helpers
+  const el = id => document.getElementById(id);
+
+  async function performSearch(){
+    const raw = el('searchInput').value.trim();
+    if(!raw) return alert('Enter at least one query!');
+    const queries = raw.split(',').map(s=>s.trim()).filter(Boolean);
+    // reset
+    currentResults = [];
+    filteredResults = [];
+    currentPage = 1;
+    el('summaryText').innerText = 'Searching...';
+    el('loading').style.display = 'inline-block';
+    el('resultsArea').innerHTML = '';
+
+    try {
+      // For each query call backend; accumulate filtered results returned by backend
+      for (let q of queries){
+        // request
+        const res = await fetch('http://127.0.0.1:8000/search', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ query: q, max_places: 25 })
+        });
+        const data = await res.json();
+        if (data.status !== 'success') {
+          console.error('Search error', data);
+          throw new Error(data.message || 'Search failed');
+        }
+
+        // accumulate results (backend already filtered by rating ≥ 3.5)
+        if(Array.isArray(data.results)) {
+          currentResults = currentResults.concat(data.results);
+        }
+      }
+
+      // build unique SourceQuery dropdown
+      buildSourceDropdown();
+
+      // initial filtered = all
+      filteredResults = [...currentResults];
+      currentPage = 1;
+      renderTable();
+      el('summaryText').innerText = `Found ${currentResults.length} places from ${queries.length} query(ies). Showing results that meet backend rating filter (≥3.5). Use filters to refine.`;
+    } catch(err) {
+      console.error(err);
+      el('resultsArea').innerHTML = `<div class="empty">Error: ${err.message || err}</div>`;
+      el('summaryText').innerText = 'Error during search';
+    } finally {
+      el('loading').style.display = 'none';
+    }
+  }
+
+  function buildSourceDropdown(){
+    const sel = el('sourceFilter');
+    sel.innerHTML = '<option value="all">All Sources</option>';
+    const uniq = [...new Set(currentResults.map(r => r.SourceQuery || 'Unknown'))];
+    uniq.forEach(u => {
+      const o = document.createElement('option');
+      o.value = u;
+      o.textContent = u;
+      sel.appendChild(o);
+    });
+  }
+
+  function applyFilters(){
+    const ratingVal = el('ratingFilter').value;
+    const nameVal = el('nameFilter').value.trim().toLowerCase();
+    const sourceVal = el('sourceFilter').value;
+
+    filteredResults = currentResults.filter(r => {
+      const rating = parseFloat((r.Rating || '0').toString().replace(',', '.')) || 0;
+      const matchesRating = (ratingVal === 'all') ? true : (rating >= parseFloat(ratingVal));
+      const matchesName = nameVal ? ((r.Name || '').toLowerCase().includes(nameVal)) : true;
+      const matchesSource = (sourceVal === 'all') ? true : ((r.SourceQuery || '') === sourceVal);
+      return matchesRating && matchesName && matchesSource;
+    });
+
+    currentPage = 1;
+    renderTable();
+  }
+
+  function renderTable(){
+    const area = el('resultsArea');
+    area.innerHTML = '';
+
+    if(!filteredResults.length){
+      area.innerHTML = '<div class="empty">No results to display. Try different filters or run a search.</div>';
+      el('pager').innerHTML = '';
+      return;
+    }
+
+    // sorting
+    if(sortState.field){
+      filteredResults.sort((a,b) => {
+        const A = (a[sortState.field] || '').toString().toLowerCase();
+        const B = (b[sortState.field] || '').toString().toLowerCase();
+        if (sortState.field === 'Rating') {
+          const na = parseFloat(A.replace(',', '.')) || 0;
+          const nb = parseFloat(B.replace(',', '.')) || 0;
+          return (na - nb) * sortState.dir;
+        }
+        if (A < B) return -1 * sortState.dir;
+        if (A > B) return 1 * sortState.dir;
+        return 0;
+      });
+    }
+
+    const totalPages = Math.ceil(filteredResults.length / perPage);
+    if (currentPage > totalPages) currentPage = totalPages || 1;
+    const start = (currentPage - 1) * perPage;
+    const pageItems = filteredResults.slice(start, start + perPage);
+
+    // build table
+    let html = `<table>
+      <thead>
+        <tr>
+          <th style="cursor:pointer" onclick="toggleSort('Name')">Name ${sortIndicator('Name')}</th>
+          <th style="cursor:pointer;width:100px" onclick="toggleSort('Rating')">Rating ${sortIndicator('Rating')}</th>
+          <th>Address</th>
+          <th>Phone</th>
+          <th>Website</th>
+          <th>Email</th>
+          <th>Source Query</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+    for (const item of pageItems){
+      html += `<tr>
+        <td>${escapeHtml(item.Name || 'N/A')}</td>
+        <td>${escapeHtml(item.Rating || 'N/A')}</td>
+        <td>${escapeHtml(item.Address || 'N/A')}</td>
+        <td>${escapeHtml(item.Phone || 'N/A')}</td>
+        <td>${item.Website ? `<a class="link" href="${escapeAttr(item.Website)}" target="_blank">Visit</a>` : 'N/A'}</td>
+        <td>${escapeHtml(item.Email || 'N/A')}</td>
+        <td>${escapeHtml(item.SourceQuery || 'N/A')}</td>
+      </tr>`;
+    }
+
+    html += `</tbody></table>`;
+    area.innerHTML = html;
+
+    // pager
+    const pager = el('pager');
+    pager.innerHTML = '';
+    if (totalPages > 1){
+      const prev = document.createElement('button');
+      prev.textContent = 'Prev';
+      prev.onclick = () => { if(currentPage>1){ currentPage--; renderTable(); } };
+      pager.appendChild(prev);
+
+      // show pages around current
+      const startPage = Math.max(1, currentPage - 2);
+      const endPage = Math.min(totalPages, currentPage + 2);
+      for (let p=startPage; p<=endPage; p++){
+        const b = document.createElement('button');
+        b.textContent = p;
+        if (p === currentPage){ b.classList.add('active'); }
+        b.onclick = (() => { const page = p; return () => { currentPage = page; renderTable(); }; })();
+        pager.appendChild(b);
+      }
+
+      const next = document.createElement('button');
+      next.textContent = 'Next';
+      next.onclick = () => { if(currentPage<totalPages){ currentPage++; renderTable(); } };
+      pager.appendChild(next);
+    }
+  }
+
+  function sortIndicator(field){
+    if(sortState.field !== field) return '';
+    return sortState.dir === 1 ? '▲' : '▼';
+  }
+
+  function toggleSort(field){
+    if(sortState.field === field){
+      sortState.dir = -sortState.dir;
+    } else {
+      sortState.field = field;
+      sortState.dir = 1;
+    }
+    renderTable();
+  }
+
+  function escapeHtml(s){
+    if(!s) return '';
+    return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  }
+  function escapeAttr(s){
+    if(!s) return '';
+    return s.replaceAll('"','%22');
+  }
+
+  async function exportExcel(){
+    if(!filteredResults.length) return alert('No rows to export');
+    try {
+      el('loading').style.display = 'inline-block';
+      const res = await fetch('http://127.0.0.1:8000/export', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ rows: filteredResults })
+      });
+      if(!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'scraped_results.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch(err){
+      alert('Export failed: ' + (err.message || err));
+    } finally {
+      el('loading').style.display = 'none';
+    }
+  }
+
+  function clearResults(){
+    currentResults = [];
+    filteredResults = [];
+    el('resultsArea').innerHTML = '';
+    el('summaryText').innerText = 'Cleared results';
+    el('sourceFilter').innerHTML = '<option value="all">All Sources</option>';
+  }
+
+  // Enter key to trigger search
+  document.getElementById('searchInput').addEventListener('keypress', function(e){
+    if(e.key === 'Enter') performSearch();
+  });
+
+  // Small safety: populate with sample text for quick testing
+  // document.getElementById('searchInput').value = 'restaurants, gyms';
+</script>
+</body>
+</html>
